@@ -8,6 +8,8 @@ from typing import Any, Callable
 
 from PIL import Image, ImageDraw, ImageFont
 
+import spectra6_print as s6
+
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_DIR = ROOT / "plugins" / "trmnl-ha-dashboard"
@@ -883,7 +885,189 @@ def render_bento_dashboard(data: dict[str, Any]) -> Image.Image:
     return img
 
 
+def render_risograph_dashboard(data: dict[str, Any]) -> Image.Image:
+    """Render the Fire M4 Risograph poster layout for the 800x480 Spectra 6 panel."""
+    img = Image.new("RGB", (WIDTH, HEIGHT), WHITE)
+    draw = ImageDraw.Draw(img)
+    s6.paper_background(img, dot_color=YELLOW, step=4)
+
+    weather = data.get("weather") if isinstance(data.get("weather"), dict) else {}
+    home = data.get("home") if isinstance(data.get("home"), dict) else {}
+    labels = data.get("labels") if isinstance(data.get("labels"), dict) else {}
+    people_raw = data.get("people") if isinstance(data.get("people"), list) else []
+    sonos_raw = data.get("sonos") if isinstance(data.get("sonos"), list) else []
+
+    updated_raw = as_text(data.get("updated_at"), "08:30")
+    parts = updated_raw.split()
+    time_part = parts[-1] if parts else "08:30"
+    date_part = " ".join(parts[:-1]).upper() if len(parts) > 1 else "LIVE"
+    instance_lbl = s6.fit_text_px(as_text(data.get("instance_label"), "HOME").upper(), s6.ufont(20, "Black"), 126)
+
+    # --- 1. TOP BANNER (y=12..76) ---
+    s6.riso_card(img, (14, 12, 205, 76), bg=YELLOW, radius=12, shadow=4, border=3)
+    s6.crisp_text(img, (26, 16), s6.fit_text_px(time_part, s6.ufont(34, "Black"), 165), s6.ufont(34, "Black"), BLACK)
+    s6.crisp_text(img, (28, 54), s6.fit_text_px(date_part, s6.mfont(12, True), 165), s6.mfont(12, True), BLACK, threshold=100)
+
+    s6.riso_card(img, (217, 12, 365, 76), bg=RED, radius=12, shadow=4, border=3)
+    s6.crisp_text(img, (230, 20), instance_lbl or "HOME", s6.ufont(20, "Black"), WHITE)
+    s6.crisp_text(img, (230, 47), "RISO EDITION", s6.mfont(11, True), YELLOW, threshold=100)
+
+    s6.riso_card(img, (377, 12, 782, 76), bg=WHITE, radius=12, shadow=4, border=3)
+    s6.riso_card(img, (390, 22, 434, 66), bg=YELLOW, radius=8, shadow=2, border=2)
+    draw.ellipse((402, 34, 422, 54), fill=RED, outline=BLACK, width=2)
+
+    temp_val = as_float(weather.get("temperature"))
+    temp_str = f"{temp_val:.1f}\u00b0" if temp_val is not None else "--\u00b0"
+    cond_lbl = as_text(weather.get("condition_label") or weather.get("condition"), "Clear").replace("-", " ").replace("_", " ").upper()
+    wind_val = as_float(weather.get("wind_speed"))
+    wind_str = f"{wind_val:.0f}" if wind_val is not None else "--"
+    hum_val = as_float(weather.get("humidity"))
+    hum_str = f"{hum_val:.0f}%" if hum_val is not None else "--%"
+
+    headline_w = s6.fit_text_px(f"{temp_str} \u2014 {cond_lbl}", s6.ufont(18, "Black"), 320)
+    sub_w = s6.fit_text_px(f"OUTSIDE \u00b7 WIND {wind_str} KM/H \u00b7 HUM {hum_str}", s6.mfont(11, True), 320)
+    s6.crisp_text(img, (448, 19), headline_w, s6.ufont(18, "Black"), BLACK)
+    s6.crisp_text(img, (448, 46), sub_w, s6.mfont(11, True), BLACK, threshold=100)
+
+    # --- 2. LEFT COLUMN: PEOPLE + FRONT DOOR + BLINDS & WASHER (x=14..290) ---
+    people_cards = [p for p in people_raw if isinstance(p, dict)][:2]
+    while len(people_cards) < 2:
+        people_cards.append({"name": f"Person {len(people_cards) + 1}", "state": "home"})
+
+    for idx, p in enumerate(people_cards):
+        cy0 = 90 + idx * 84
+        cy1 = cy0 + 72
+        pname = as_text(p.get("name"), f"Person {idx + 1}")
+        pstate = as_text(p.get("state"), "home").lower()
+        is_home = pstate == "home"
+        initial = pname[0].upper() if pname else "?"
+        avatar_tint = GREEN if idx == 0 else RED
+        badge_bg = GREEN if is_home else RED
+        badge_fg = BLACK if is_home else WHITE
+        badge_txt = "HOME" if is_home else "AWAY"
+
+        s6.riso_card(img, (14, cy0, 290, cy1), bg=WHITE, radius=12, shadow=4, border=3)
+        s6.riso_card(img, (26, cy0 + 14, 70, cy0 + 58), bg=avatar_tint, halftone=(WHITE, avatar_tint, "sparse"), radius=22, shadow=2, border=2)
+        s6.crisp_text(img, (39, cy0 + 23), initial, s6.ufont(20, "Black"), BLACK)
+        s6.crisp_text(img, (82, cy0 + 14), s6.fit_text_px(pname, s6.ufont(18, "Bold"), 116), s6.ufont(18, "Bold"), BLACK)
+        s6.crisp_text(img, (82, cy0 + 39), f"PRESENCE \u00b7 {badge_txt}", s6.mfont(10, True), BLACK, threshold=100)
+        s6.pill(img, 204, cy0 + 22, badge_txt, bg=badge_bg, fg=badge_fg, size=10, pad_x=10, pad_y=5)
+
+    # Front Door Lock Card (y=258..352)
+    door_locked = as_bool(home.get("door_locked"))
+    if door_locked is None:
+        door_locked = True
+    door_tint = GREEN if door_locked else RED
+    door_title = "LOCKED" if door_locked else "UNLOCKED"
+    door_lbl = as_text(labels.get("door"), "FRONT DOOR").upper()
+    door_det = as_text(labels.get("door_detail"), "SECURITY").upper()
+
+    s6.riso_card(img, (14, 258, 290, 352), bg=WHITE, halftone=(WHITE, door_tint, "sparse"), radius=12, shadow=4, border=3)
+    s6.riso_card(img, (28, 276, 80, 328), bg=WHITE, radius=10, shadow=2, border=2)
+    draw.arc((42, 283, 66, 307), 180, 0, fill=BLACK, width=3)
+    draw.rectangle((39, 297, 69, 320), fill=BLACK if door_locked else RED)
+    draw.ellipse((51, 305, 57, 311), fill=WHITE)
+    s6.crisp_text(img, (94, 276), door_title, s6.ufont(21, "Black"), BLACK)
+    s6.crisp_text(img, (94, 306), s6.fit_text_px(f"{door_lbl} \u00b7 {door_det}", s6.mfont(11, True), 184), s6.mfont(11, True), BLACK, threshold=100)
+
+    # Blinds & Washer Dual Strip (y=364..462)
+    blinds_open = as_bool(home.get("blinds_open"))
+    if blinds_open is None:
+        blinds_open = True
+    blind_pos = as_float(home.get("blind_position"))
+    blind_pos_str = f"POSITION {blind_pos:.0f}%" if blind_pos is not None else as_text(labels.get("blinds_detail"), "POSITION").upper()
+    s6.riso_card(img, (14, 364, 146, 462), bg=WHITE, halftone=(WHITE, YELLOW, "sparse"), radius=12, shadow=4, border=3)
+    s6.crisp_text(img, (26, 374), s6.fit_text_px(as_text(labels.get("blinds"), "BLINDS").upper(), s6.mfont(11, True), 108), s6.mfont(11, True), BLACK, threshold=100)
+    s6.crisp_text(img, (26, 396), "OPEN" if blinds_open else "SHUT", s6.ufont(21, "Black"), BLACK)
+    s6.crisp_text(img, (26, 430), s6.fit_text_px(blind_pos_str, s6.mfont(10, True), 108), s6.mfont(10, True), BLACK, threshold=100)
+
+    washer_run = bool(as_bool(home.get("washer_running")))
+    s6.riso_card(img, (158, 364, 290, 462), bg=WHITE, halftone=(WHITE, GREEN, "sparse") if washer_run else None, radius=12, shadow=4, border=3)
+    s6.crisp_text(img, (170, 374), s6.fit_text_px(as_text(labels.get("washer"), "WASHER").upper(), s6.mfont(11, True), 108), s6.mfont(11, True), BLACK, threshold=100)
+    s6.crisp_text(img, (170, 396), "RUN" if washer_run else "IDLE", s6.ufont(21, "Black"), BLACK)
+    s6.crisp_text(img, (170, 430), s6.fit_text_px(as_text(labels.get("washer_detail"), "UTILITY").upper(), s6.mfont(10, True), 108), s6.mfont(10, True), BLACK, threshold=100)
+
+    # --- 3. RIGHT TOP: INDOOR & HEATING (x=304..782, y=90..268) ---
+    s6.riso_card(img, (304, 90, 782, 268), bg=WHITE, radius=12, shadow=4, border=3)
+    s6.crisp_text(img, (322, 105), "INDOOR & HEATING", s6.ufont(15, "Black"), BLACK)
+    draw.line((545, 115, 622, 115), fill=BLACK, width=3)
+    s6.pill(img, 632, 101, "SCHEDULE ACTIVE", bg=YELLOW, fg=BLACK, size=9, pad_x=8, pad_y=4)
+
+    t_in = as_float(home.get("thermostat_temp"))
+    t_in_str = f"{t_in:.0f}\u00b0C" if t_in is not None else "--\u00b0C"
+    s6.riso_card(img, (322, 136, 536, 250), bg=WHITE, halftone=(WHITE, YELLOW, "sparse"), radius=10, shadow=3, border=2)
+    s6.crisp_text(img, (338, 145), "CURRENT TEMP", s6.mfont(12, True), BLACK, threshold=100)
+    s6.crisp_text(img, (338, 168), t_in_str, s6.ufont(46, "Black"), BLACK)
+
+    s6.riso_card(img, (552, 136, 764, 250), bg=WHITE, halftone=(WHITE, BLUE, "sparse"), radius=10, shadow=3, border=2)
+    s6.crisp_text(img, (568, 145), "INDOOR HUMIDITY", s6.mfont(12, True), BLACK, threshold=100)
+    s6.crisp_text(img, (568, 168), hum_str, s6.ufont(46, "Black"), BLACK)
+
+    # --- 4. RIGHT BOTTOM: RISO BLUE MUSIC / SONOS CARD (x=304..782, y=282..462) ---
+    s6.riso_card(img, (304, 282, 782, 462), bg=BLUE, radius=12, shadow=4, border=3)
+    s6.crisp_text(img, (322, 296), "MUSIC ASSISTANT \u00b7 SONOS", s6.mfont(12, True), WHITE, threshold=100)
+
+    active_player = next(
+        (p for p in sonos_raw if isinstance(p, dict) and as_text(p.get("state"), "").lower() == "playing"),
+        None,
+    )
+    primary_player = active_player or (sonos_raw[0] if sonos_raw and isinstance(sonos_raw[0], dict) else {})
+    media_room = as_text(primary_player.get("room"), "Living Room")
+    media_title = as_text(primary_player.get("title"), "")
+    media_artist = as_text(primary_player.get("artist"), "")
+    is_playing = active_player is not None
+
+    status_pill_txt = "PLAYING" if is_playing else f"{max(1, len(sonos_raw))} ROOMS IDLE"
+    s6.pill(img, 642, 293, status_pill_txt, bg=GREEN if is_playing else YELLOW, fg=BLACK, size=9, pad_x=8, pad_y=4)
+
+    # Left art / poster tile inside blue card
+    s6.riso_card(img, (322, 326, 416, 444), bg=YELLOW, radius=10, shadow=3, border=3)
+    art_local = as_text(primary_player.get("album_art_local"), "")
+    art_pasted = False
+    if is_playing and art_local and Path(art_local).exists():
+        try:
+            with Image.open(art_local) as raw_art:
+                dithered_art = s6.dither_crop_for_panel(raw_art, (88, 112))
+                img.paste(dithered_art, (325, 329))
+                draw.rounded_rectangle((322, 326, 416, 444), radius=10, fill=None, outline=BLACK, width=3)
+                art_pasted = True
+        except Exception:
+            art_pasted = False
+
+    if not art_pasted:
+        draw.polygon([(325, 360), (413, 329), (413, 385), (325, 415)], fill=RED)
+        draw.rounded_rectangle((322, 326, 416, 444), radius=10, fill=None, outline=BLACK, width=3)
+        draw.ellipse((350, 402, 368, 418), fill=BLACK)
+        draw.ellipse((378, 396, 396, 412), fill=BLACK)
+        draw.rectangle((364, 356, 369, 408), fill=BLACK)
+        draw.rectangle((392, 350, 397, 402), fill=BLACK)
+        draw.polygon([(364, 356), (397, 350), (397, 362), (364, 368)], fill=BLACK)
+
+    if is_playing and media_title and media_title != "--":
+        s6.crisp_text(img, (434, 328), s6.fit_text_px(media_title, s6.ufont(22, "Black"), 330), s6.ufont(22, "Black"), WHITE)
+        s6.crisp_text(img, (434, 362), s6.fit_text_px(f"{media_artist} \u00b7 {media_room}".upper(), s6.mfont(12, True), 330), s6.mfont(12, True), YELLOW, threshold=100)
+    else:
+        s6.crisp_text(img, (434, 330), s6.fit_text_px(media_room, s6.ufont(26, "Black"), 330), s6.ufont(26, "Black"), WHITE)
+        s6.crisp_text(img, (434, 366), "NO ACTIVE PLAYBACK \u00b7 READY", s6.mfont(12, True), YELLOW, threshold=100)
+
+    room_names = [as_text(p.get("room"), "").upper() for p in sonos_raw if isinstance(p, dict) and as_text(p.get("room"), "") != "--"]
+    if not room_names:
+        room_names = ["LIVING ROOM", "BEDROOM", "KITCHEN", "GYM"]
+    zx = 434
+    for idx, rname in enumerate(room_names[:5]):
+        short_r = rname.replace("SONOS ", "")
+        pw, _ = s6.pill(img, zx, 408, short_r, bg=YELLOW if idx == 0 else WHITE, fg=BLACK, size=8, pad_x=7, pad_y=4, border=2)
+        zx += pw + 6
+        if zx > 720:
+            break
+
+    img.info["spectra6_exact"] = True
+    return img
+
+
 def remap_to_panel_palette(img: Image.Image) -> Image.Image:
+    if img.info.get("spectra6_exact"):
+        return s6.quantize_for_panel(img)
     palette = Image.new("P", (1, 1))
     flat: list[int] = []
     for rgb in PANEL_PALETTE:
@@ -895,7 +1079,9 @@ def remap_to_panel_palette(img: Image.Image) -> Image.Image:
 
 def build(payload_path: Path = DEFAULT_PAYLOAD) -> Image.Image:
     data = load_payload(payload_path)
-    layout = as_text(data.get("layout_variant"), "bento").lower()
+    layout = as_text(data.get("layout_variant"), "risograph").lower()
+    if layout == "risograph":
+        return render_risograph_dashboard(data)
     if layout == "bento":
         return render_bento_dashboard(data)
     return render_dashboard(data)

@@ -145,6 +145,17 @@ def main() -> None:
         _, count = render_case(name, data, out_dir)
         print(f"OK {name}: {count} colours")
 
+    for rname, rdata in [("risograph_default", base), ("risograph_empty", {})]:
+        rsource = renderer.render_risograph_dashboard(rdata)
+        rimage = renderer.remap_to_panel_palette(rsource)
+        rcolors = rimage.convert("RGB").getcolors(maxcolors=256) or []
+        rrgb = {colour for _, colour in rcolors}
+        if rimage.mode != "P" or rimage.size != (renderer.WIDTH, renderer.HEIGHT):
+            raise AssertionError(f"{rname}: invalid mode/size {rimage.mode} {rimage.size}")
+        if rrgb - EXPECTED_RGB or len(rrgb) != 6:
+            raise AssertionError(f"{rname}: expected 6 panel colours, got {len(rrgb)} ({rrgb})")
+        print(f"OK {rname}: {len(rrgb)} colours")
+
 
 if __name__ == "__main__":
     main()

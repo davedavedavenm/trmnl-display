@@ -2,7 +2,7 @@
   "merge_variables": {
     "dashboard_title": "Home Assistant",
     "instance_label": "Home",
-    "layout_variant": "compact_grid",
+    "layout_variant": "risograph",
     "colour_profile": "inky_spectra_7",
     "updated_at": "01 May 08:30",
     "labels": {
