@@ -17,6 +17,8 @@ Live hosts are allowed to run the system, but they are not allowed to become the
 | `/home/dave/bin/trmnl-update-ha-sidecar-image` | `scripts/trmnl_update_ha_sidecar_image.sh` | `docs/HA_COLOUR_DASHBOARD_PLAN.md`, `docs/COLOUR_SIDECAR_PATH.md` |
 | `/home/dave/trmnl-calendar/main.py` | `scripts/trmnl_calendar_multi.py` | `docs/OPERATIONS.md` (calendar mode) |
 | `/home/dave/trmnl_ha_dashboard.py` | `scripts/trmnl_ha_dashboard.py` | `plugins/trmnl-ha-dashboard/`; `docs/HA_COLOUR_DASHBOARD_PLAN.md` |
+| `/home/dave/trmnl-display-scripts/spectra6_print.py` | `scripts/spectra6_print.py` | `docs/superpowers/specs/2026-10-17-spectra6-risograph-suite-design.md` |
+| `/home/dave/trmnl-display-scripts/fonts/*` | `scripts/fonts/` | `docs/superpowers/specs/2026-10-17-spectra6-risograph-suite-design.md` |
 | colour dashboard sidecar renderer | `scripts/render_colour_dashboard.py` | `docs/COLOUR_SIDECAR_PATH.md`, `docs/BYOS_COLOUR_AUDIT.md` |
 | manual LaraPaper mode activation | `scripts/trmnl_set_display_mode.sh` | `docs/TRMNL_ORCHESTRATION_AUDIT_2026-06-26.md`, `docs/HA_DISPLAY_ORCHESTRATION_PLAN.md` |
 | playlist-safe LaraPaper HA sidecar plugin-image update | `scripts/trmnl_update_ha_sidecar_image.sh` | `docs/COLOUR_SIDECAR_PATH.md` |
