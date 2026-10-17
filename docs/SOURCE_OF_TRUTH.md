@@ -9,6 +9,7 @@ Live hosts are allowed to run the system, but they are not allowed to become the
 | Live surface | Repo path | Related docs / units |
 |---|---|---|
 | `/home/dave/larapaper/docker-compose.yml` | `deploy/larapaper/docker-compose.yml` | `docs/DEPLOYMENT.md` |
+| `/home/dave/bin/larapaper-upgrade-and-patch.sh` | `deploy/khpi5/larapaper-upgrade-and-patch.sh` | `docs/COLOUR_SIDECAR_PATH.md` |
 | `/home/dave/larapaper/nginx/*` | `deploy/larapaper/nginx/` | `docs/DEPLOYMENT.md` |
 | `/home/dave/bin/trmnl-mode-bridge.py` | `scripts/trmnl-mode-bridge.py` | `docs/HA_DISPLAY_ORCHESTRATION_PLAN.md`; systemd: `deploy/systemd/trmnl-mode-bridge.service` |
 | `/home/dave/bin/trmnl-set-display-mode` | `scripts/trmnl_set_display_mode.sh` | `docs/TRMNL_ORCHESTRATION_AUDIT_2026-06-26.md` (SSH restart line); `docs/HA_DISPLAY_ORCHESTRATION_PLAN.md` |

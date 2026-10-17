@@ -45,6 +45,8 @@ automation:
 
   - id: trmnl_calendar_weekend_events_changed_v1
     alias: TRMNL Calendar Refresh on Weekend Events Change
+    # Why: Restart mode avoids 'Already running' warnings when rapid calendar updates fire during fetch.
+    mode: restart
     description: >
       When the nango calendar fetch detects a change in weekend/Monday events
       (flipping input_boolean.trmnl_weekend_has_calendar_events), it means new

@@ -139,7 +139,8 @@ def _calendar_watcher() -> None:
                 current_hash,
             )
             if _run_calendar_refresh("payload-changed"):
-                last_hash = current_hash
+                # Re-hash after refresh because CALENDAR_REFRESH_SCRIPT rewrites CALENDAR_PAYLOAD_PATH
+                last_hash = _payload_hash(CALENDAR_PAYLOAD_PATH) or current_hash
         else:
             log.debug("Calendar watcher: no change detected")
 
