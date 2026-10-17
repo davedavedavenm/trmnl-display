@@ -156,9 +156,18 @@ def render(data: dict[str, Any]) -> Image.Image:
         has_dist = False
 
     # Compute progress fraction (0.12 .. 0.92)
+    work_anchor = WORK_ANCHOR
+    raw_anchor = str(data.get("work_anchor") or "").strip()
+    if raw_anchor and "," in raw_anchor:
+        try:
+            aparts = [float(p) for p in raw_anchor.split(",")]
+            work_anchor = (aparts[0], aparts[1])
+        except (ValueError, IndexError):
+            pass
+
     cur_pos, home_pos = coords_from_map_url(str(data.get("map_url") or ""))
-    if cur_pos and home_pos and WORK_ANCHOR != (0.0, 0.0):
-        total_km = max(1.0, _haversine_km(WORK_ANCHOR, home_pos))
+    if cur_pos and home_pos and work_anchor != (0.0, 0.0):
+        total_km = max(1.0, _haversine_km(work_anchor, home_pos))
         rem_km = _haversine_km(cur_pos, home_pos)
         progress = max(0.12, min(0.92, 1.0 - (rem_km / total_km)))
     elif has_dist and dist > 0:
@@ -167,6 +176,8 @@ def render(data: dict[str, Any]) -> Image.Image:
         progress = max(0.12, min(0.92, 1.0 - min(1.0, eta / 40.0)))
 
     eta_clock = _arrival_clock(eta, updated_at)
+    show_prep = str(data.get("show_home_prep", True)).lower() not in ("false", "0", "")
+    waypoint_lbl = str(data.get("waypoint_label") or "SECTOR 1").strip().upper()[:11]
 
     # --- 1. TOP HERO HEADER (y=0..95) ---
     d.rectangle((0, 0, WIDTH, 90), fill=BLUE)
@@ -183,29 +194,31 @@ def render(data: dict[str, Any]) -> Image.Image:
     s6.crisp_text(img, (660, 18), "ETA HOME", s6.mfont(10, True), BLACK, threshold=100)
     s6.crisp_text(img, (658, 38), eta_clock, s6.ufont(24, "Black"), BLACK)
 
-    # --- 2. CENTER ROUTE MAP STAGE (y=110..336) ---
-    s6.riso_card(img, (16, 110, 780, 336), bg=WHITE, radius=14, shadow=4, border=3)
-    s6.fill_halftone_box(img, (19, 113, 777, 272), WHITE, BLUE, mode="sparse", radius=11, border=0)
-    d.line((16, 272, 780, 272), fill=BLACK, width=3)
+    # --- 2. CENTER ROUTE MAP STAGE ---
+    stage_bottom = 336 if show_prep else 456
+    radar_bottom = 272 if show_prep else 392
+    s6.riso_card(img, (16, 110, 780, stage_bottom), bg=WHITE, radius=14, shadow=4, border=3)
+    s6.fill_halftone_box(img, (19, 113, 777, radar_bottom), WHITE, BLUE, mode="sparse", radius=11, border=0)
+    d.line((16, radar_bottom, 780, radar_bottom), fill=BLACK, width=3)
 
-    track_y = 196
+    track_y = 196 if show_prep else 246
     x_start, x_end = 68, 724
     car_x = int(x_start + (x_end - x_start) * progress)
 
     d.rounded_rectangle((x_start, track_y - 10, x_end, track_y + 10), radius=10, fill=WHITE, outline=BLACK, width=3)
     d.rounded_rectangle((x_start, track_y - 10, max(x_start + 20, car_x), track_y + 10), radius=10, fill=GREEN, outline=BLACK, width=3)
 
-    # Parse origin/destination labels from route_label if formatted "A to B"
+    # Parse origin/destination labels from route_label case-insensitively
     if " to " in route_label.lower():
-        parts = route_label.split(" to ", 1) if " to " in route_label else route_label.split(" TO ", 1)
-        orig_lbl = parts[0].strip().upper()[:11]
-        dest_lbl = parts[1].strip().upper()[:11]
+        parts = route_label.upper().split(" TO ", 1)
+        orig_lbl = parts[0].strip()[:11]
+        dest_lbl = parts[1].strip()[:11]
     else:
         orig_lbl, dest_lbl = "START", "DESTINATION"
 
     waypoints = [
         (68, "WORK", orig_lbl),
-        (286, "SECTOR 1", "PASSED" if progress >= 0.35 else "AHEAD"),
+        (286, waypoint_lbl, "PASSED" if progress >= 0.35 else "AHEAD"),
         (504, "SECTOR 2", "PASSED" if progress >= 0.68 else "AHEAD"),
         (724, "HOME", dest_lbl),
     ]
@@ -221,24 +234,30 @@ def render(data: dict[str, Any]) -> Image.Image:
 
     # Car Callout Bubble above car_x
     bubble_cx = max(100, min(696, car_x))
-    d.rounded_rectangle((bubble_cx - 68, 122, bubble_cx + 68, 168), radius=8, fill=YELLOW, outline=BLACK, width=3)
-    d.polygon([(car_x - 8, 168), (car_x + 8, 168), (car_x, 180)], fill=BLACK)
+    by0 = track_y - 74
+    by1 = track_y - 28
+    d.rounded_rectangle((bubble_cx - 68, by0, bubble_cx + 68, by1), radius=8, fill=YELLOW, outline=BLACK, width=3)
+    d.polygon([(car_x - 8, by1), (car_x + 8, by1), (car_x, by1 + 12)], fill=BLACK)
     dist_callout = f"{dist:.1f} KM LEFT" if has_dist else f"{int(progress * 100)}% DONE"
-    s6.crisp_text(img, (bubble_cx - 56, 128), s6.fit_text_px(dist_callout, s6.ufont(12, "Black"), 112), s6.ufont(12, "Black"), BLACK)
-    s6.crisp_text(img, (bubble_cx - 56, 147), s6.fit_text_px(commute_state, s6.mfont(9, True), 112), s6.mfont(9, True), RED, threshold=100)
+    s6.crisp_text(img, (bubble_cx - 56, by0 + 6), s6.fit_text_px(dist_callout, s6.ufont(12, "Black"), 112), s6.ufont(12, "Black"), BLACK)
+    s6.crisp_text(img, (bubble_cx - 56, by0 + 25), s6.fit_text_px(commute_state, s6.mfont(9, True), 112), s6.mfont(9, True), RED, threshold=100)
 
     # Car token
     d.rounded_rectangle((car_x - 22, track_y - 18, car_x + 22, track_y + 18), radius=8, fill=BLACK, outline=WHITE, width=2)
     d.rectangle((car_x - 12, track_y - 8, car_x + 12, track_y + 4), fill=YELLOW)
 
-    # Telemetry strip inside stage (y=274..336)
-    s6.crisp_text(img, (32, 284), s6.fit_text_px(f"ROUTE: {route_label.upper()}", s6.ufont(15, "Bold"), 560), s6.ufont(15, "Bold"), BLACK)
+    # Telemetry strip inside stage
+    s6.crisp_text(img, (32, radar_bottom + 12), s6.fit_text_px(f"ROUTE: {route_label.upper()}", s6.ufont(15, "Bold"), 560), s6.ufont(15, "Bold"), BLACK)
     age_min = data_age_minutes(updated_at)
     fresh_str = f"UPDATED {updated_at.upper()}" if updated_at else "LIVE TELEMETRY"
     if age_min is not None and age_min > 8:
         fresh_str += f" ({age_min}M OLD)"
-    s6.crisp_text(img, (32, 310), s6.fit_text_px(f"WAZE LIVE \u00b7 {int(progress * 100)}% COMPLETE \u00b7 {fresh_str}", s6.mfont(11, True), 560), s6.mfont(11, True), BLACK, threshold=100)
-    s6.pill(img, 608, 288, "HEADING HOME", bg=GREEN, fg=BLACK, size=9, pad_x=10, pad_y=5)
+    s6.crisp_text(img, (32, radar_bottom + 38), s6.fit_text_px(f"WAZE LIVE \u00b7 {int(progress * 100)}% COMPLETE \u00b7 {fresh_str}", s6.mfont(11, True), 560), s6.mfont(11, True), BLACK, threshold=100)
+    s6.pill(img, 608, radar_bottom + 16, "HEADING HOME", bg=GREEN, fg=BLACK, size=9, pad_x=10, pad_y=5)
+
+    if not show_prep:
+        img.info["spectra6_exact"] = True
+        return img
 
     # --- 3. BOTTOM HOME-PREP CARD (y=352..464) ---
     prep_l = home_prep.lower()

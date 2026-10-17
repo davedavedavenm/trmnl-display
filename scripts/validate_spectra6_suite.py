@@ -135,6 +135,33 @@ def test_calendar_renderer() -> None:
 
     empty_src = cal_renderer.render({"today": "2026-10-17", "days": []})
     _assert_panel_image(cal_renderer.index_for_panel(empty_src), "calendar_empty")
+
+    # Important 5: events on the same day across multiple calendars must sort chronologically
+    unsorted_payload = {
+        "today": "2026-10-17",
+        "days": [
+            {
+                "date": "2026-10-17",
+                "day_name": "Saturday",
+                "calendars": [
+                    {
+                        "name": "late_cal",
+                        "label": "LATE",
+                        "color": "red",
+                        "events": [{"summary": "Afternoon Event", "start": "2026-10-17T17:00:00", "end": "2026-10-17T18:00:00", "all_day": False}],
+                    },
+                    {
+                        "name": "early_cal",
+                        "label": "EARLY",
+                        "color": "green",
+                        "events": [{"summary": "Morning Event", "start": "2026-10-17T09:00:00", "end": "2026-10-17T10:00:00", "all_day": False}],
+                    },
+                ],
+            }
+        ],
+    }
+    flat = cal_renderer._collect_sorted_events(unsorted_payload["days"])
+    assert [e["summary"] for e in flat] == ["Morning Event", "Afternoon Event"], f"Expected chronological sort, got {[e['summary'] for e in flat]}"
     print("OK calendar renderer")
 
 
@@ -160,6 +187,19 @@ def test_morning_mashup_renderer() -> None:
     assert src.info.get("spectra6_exact") is True, "morning_mashup must use spectra6_exact"
     panel = mashup_renderer.remap_to_panel_palette(src)
     _assert_panel_image(panel, "morning_mashup")
+
+    # Critical 2: "unknown" / "unavailable" strings for distance_km and weather_temp
+    unknown_data = {"eta_minutes": "unknown", "distance_km": "unknown", "weather_temp": "unavailable"}
+    src_unk = mashup_renderer.render_morning_mashup(unknown_data, quotes, {"eta_unit_label": "MINS", "show_distance": False}, 0, 0)
+    _assert_panel_image(mashup_renderer.remap_to_panel_palette(src_unk), "morning_mashup_unknown")
+
+    # Important 3: long quote scales down font size so it does not truncate with "..." when it fits at 17px/15px
+    long_quote = (
+        "Youth cannot know how age thinks and feels. But old men are guilty if they forget what it was to be young "
+        "and I seem to have forgotten it lately."
+    )
+    fsize, qlines = mashup_renderer._fit_quote_lines(long_quote)
+    assert fsize < 21 and not qlines[-1].endswith("..."), f"Expected scaled font without truncation, got fsize={fsize}, last={qlines[-1]}"
     print("OK morning mashup renderer")
 
 
@@ -167,13 +207,15 @@ def test_jen_coming_home_renderer() -> None:
     data = {
         "headline": "Heading Home",
         "eta_minutes": 3,
-        "route_label": "Bond Street South to Wilder Street",
+        "route_label": "Bond Street South To Wilder Street",
         "distance_km": 0.8,
         "commute_state": "near_home",
         "heading_home": True,
         "home_prep_status": "Not Needed",
         "prep_note": "Heating 21.5C comfort",
         "updated_at": "17 Oct 17:01",
+        "waypoint_label": "Clean Bean",
+        "show_home_prep": False,
     }
     src = commute_renderer.render(data)
     assert src.info.get("spectra6_exact") is True, "jen_coming_home must use spectra6_exact"

@@ -74,6 +74,49 @@ def _format_event_time(ev: dict[str, Any]) -> str:
         return "ALL DAY"
 
 
+def _collect_sorted_events(days_raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    flat_events: list[dict[str, Any]] = []
+    for d in days_raw:
+        if not isinstance(d, dict):
+            continue
+        d_str = str(d.get("date") or "").strip()
+        try:
+            d_dt = datetime.strptime(d_str, "%Y-%m-%d")
+            short_date = d_dt.strftime("%a %d %b").upper()
+        except Exception:
+            short_date = d_str
+        day_events: list[tuple[tuple[bool, str], dict[str, Any]]] = []
+        for cal in d.get("calendars") or []:
+            if not isinstance(cal, dict):
+                continue
+            c_label = str(cal.get("label") or cal.get("name") or "CALENDAR").upper()
+            c_style, c_col, c_fg = _resolve_cal_style(cal.get("color"))
+            for ev in cal.get("events") or []:
+                if not isinstance(ev, dict):
+                    continue
+                is_all_day = bool(ev.get("all_day"))
+                start_raw = str(ev.get("start") or "")
+                day_events.append(
+                    (
+                        (not is_all_day, start_raw),
+                        {
+                            "date_str": d_str,
+                            "short_date": short_date,
+                            "time_str": _format_event_time(ev),
+                            "summary": str(ev.get("summary") or "(No Title)").strip(),
+                            "detail": str(ev.get("location") or ev.get("description") or "").replace("\n", " ").strip(),
+                            "label": c_label,
+                            "style": c_style,
+                            "color": c_col,
+                            "fg": c_fg,
+                        },
+                    )
+                )
+        day_events.sort(key=lambda item: item[0])
+        flat_events.extend(item[1] for item in day_events)
+    return flat_events
+
+
 def render(payload: dict) -> Image.Image:
     img = Image.new("RGB", (WIDTH, HEIGHT), WHITE)
     draw = ImageDraw.Draw(img)
@@ -86,40 +129,10 @@ def render(payload: dict) -> Image.Image:
         today_str = today_dt.strftime("%Y-%m-%d")
 
     days_raw = payload.get("days") if isinstance(payload.get("days"), list) else []
-    days_by_date: dict[str, dict] = {}
-    flat_events: list[dict[str, Any]] = []
-
-    for d in days_raw:
-        if not isinstance(d, dict):
-            continue
-        d_str = str(d.get("date") or "").strip()
-        days_by_date[d_str] = d
-        try:
-            d_dt = datetime.strptime(d_str, "%Y-%m-%d")
-            short_date = d_dt.strftime("%a %d %b").upper()
-        except Exception:
-            short_date = d_str
-        for cal in d.get("calendars") or []:
-            if not isinstance(cal, dict):
-                continue
-            c_label = str(cal.get("label") or cal.get("name") or "CALENDAR").upper()
-            c_style, c_col, c_fg = _resolve_cal_style(cal.get("color"))
-            for ev in cal.get("events") or []:
-                if not isinstance(ev, dict):
-                    continue
-                flat_events.append(
-                    {
-                        "date_str": d_str,
-                        "short_date": short_date,
-                        "time_str": _format_event_time(ev),
-                        "summary": str(ev.get("summary") or "(No Title)").strip(),
-                        "detail": str(ev.get("location") or ev.get("description") or "").replace("\n", " ").strip(),
-                        "label": c_label,
-                        "style": c_style,
-                        "color": c_col,
-                        "fg": c_fg,
-                    }
-                )
+    days_by_date: dict[str, dict] = {
+        str(d.get("date") or "").strip(): d for d in days_raw if isinstance(d, dict)
+    }
+    flat_events = _collect_sorted_events(days_raw)
 
     # --- 1. TOP EDITORIAL MASTHEAD (y=0..56) ---
     draw.rectangle((0, 0, WIDTH, 56), fill=BLACK)

@@ -130,6 +130,24 @@ def _house_palette(house_raw: str | None) -> tuple[str, tuple[int, int, int], tu
     return "GRYFFINDOR", RED, YELLOW, WHITE, RED
 
 
+def _safe_float(val: Any) -> float | None:
+    try:
+        if val in (None, "", "unknown", "unavailable", "?"):
+            return None
+        return float(val)
+    except (TypeError, ValueError):
+        return None
+
+
+def _fit_quote_lines(q_text: str) -> tuple[int, list[str]]:
+    for fsize in (21, 19, 17, 15, 13):
+        qf = s6.ufont(fsize, "Bold")
+        full_lines = s6.wrap_text_px(q_text, qf, 304, max_lines=99)
+        if len(full_lines) <= 6:
+            return fsize, full_lines
+    return 13, s6.wrap_text_px(q_text, s6.ufont(13, "Bold"), 304, max_lines=6)
+
+
 def render_morning_mashup(
     jen_data: dict[str, Any],
     quotes: list[dict[str, Any]],
@@ -139,34 +157,43 @@ def render_morning_mashup(
 ) -> Image.Image:
     img = Image.new("RGB", (WIDTH, HEIGHT), WHITE)
     draw = ImageDraw.Draw(img)
+    cfg = config if isinstance(config, dict) else {}
 
     # --- 1. LEFT HALF (x=0..398): COBALT BLUE TELEMETRY STAGE ---
     draw.rectangle((0, 0, 398, HEIGHT), fill=BLUE)
     draw.rectangle((398, 0, 402, HEIGHT), fill=BLACK)
 
-    route_raw = str(jen_data.get("route_label") or jen_data.get("route_summary") or "Home -> Work").strip()
-    dist_val = jen_data.get("distance_km")
-    dist_str = f"{float(dist_val):.1f} KM" if dist_val not in (None, "") else "-- KM"
-    eta_val = jen_data.get("eta_minutes")
-    try:
-        eta_int = int(round(float(eta_val)))
+    headline_fb = str(cfg.get("headline_fallback") or "Home -> Work").strip()
+    route_raw = str(jen_data.get("route_label") or jen_data.get("route_summary") or headline_fb).strip()
+    dist_unit = str(cfg.get("distance_unit_label") or "KM").strip().upper()
+    show_dist = str(cfg.get("show_distance", True)).lower() not in ("false", "0", "")
+    dist_num = _safe_float(jen_data.get("distance_km"))
+    dist_str = f"{dist_num:.1f} {dist_unit}" if (dist_num is not None and show_dist) else f"-- {dist_unit}"
+
+    eta_num = _safe_float(jen_data.get("eta_minutes"))
+    if eta_num is not None:
+        eta_int = int(round(eta_num))
         eta_str = str(eta_int)
-    except (TypeError, ValueError):
+    else:
         eta_int = 30
         eta_str = "--"
 
+    eta_unit_lbl = str(cfg.get("eta_unit_label") or "MINUTES").strip().upper()
+    eta_lbl = str(cfg.get("eta_label") or "COMMUTE").strip().upper()
     leave_by = str(jen_data.get("leave_by") or jen_data.get("recommended_departure") or "07:15").strip()
     traffic_str = str(jen_data.get("traffic_state") or jen_data.get("traffic_status") or jen_data.get("commute_state") or "LIGHT TRAFFIC").strip().upper()
-    w_temp = jen_data.get("weather_temp") or jen_data.get("temperature")
-    w_temp_str = f"{float(w_temp):.0f}\u00b0C" if w_temp not in (None, "") else ""
+    w_temp_num = _safe_float(jen_data.get("weather_temp") or jen_data.get("temperature"))
+    w_temp_str = f"{w_temp_num:.0f}\u00b0C" if w_temp_num is not None else ""
     w_cond = str(jen_data.get("weather_condition") or jen_data.get("status_note") or "ON-TIME ARRIVAL").strip().upper()
 
     # Top Route Header Card
     draw.rounded_rectangle((16, 14, 382, 72), radius=10, fill=BLACK, outline=WHITE, width=2)
-    s6.pill(img, 26, 25, "COMMUTE", bg=YELLOW, fg=BLACK, size=9, pad_x=8, pad_y=4)
-    route_short = s6.fit_text_px(route_raw.upper(), s6.ufont(15, "Black"), 246)
-    s6.crisp_text(img, (124, 21), route_short, s6.ufont(15, "Black"), WHITE)
-    s6.crisp_text(img, (124, 45), s6.fit_text_px(f"DISTANCE {dist_str} \u00b7 LIVE ETA", s6.mfont(11, True), 246), s6.mfont(11, True), YELLOW, threshold=100)
+    pw, _ = s6.pill(img, 26, 25, s6.fit_text_px(eta_lbl, s6.ufont(9, "Bold"), 90), bg=YELLOW, fg=BLACK, size=9, pad_x=8, pad_y=4)
+    rx = max(124, 26 + pw + 10)
+    route_short = s6.fit_text_px(route_raw.upper(), s6.ufont(15, "Black"), 372 - rx)
+    s6.crisp_text(img, (rx, 21), route_short, s6.ufont(15, "Black"), WHITE)
+    sub_route = f"DISTANCE {dist_str} \u00b7 LIVE ETA" if show_dist else "LIVE WAZE TELEMETRY"
+    s6.crisp_text(img, (rx, 45), s6.fit_text_px(sub_route, s6.mfont(11, True), 372 - rx), s6.mfont(11, True), YELLOW, threshold=100)
 
     # Main Telemetry Dial Card (y=86..312)
     s6.riso_card(img, (16, 86, 382, 312), bg=WHITE, radius=14, shadow=4, border=3)
@@ -180,7 +207,8 @@ def render_morning_mashup(
     eta_font = s6.ufont(58 if len(eta_str) <= 2 else 44, "Black")
     ew, _ = s6.text_size(eta_str, eta_font)
     s6.crisp_text(img, (199 - ew // 2, 152), eta_str, eta_font, BLACK)
-    s6.crisp_text(img, (152, 224), "MINUTES", s6.mfont(14, True), BLUE, threshold=100)
+    uw, _ = s6.text_size(eta_unit_lbl, s6.mfont(14, True))
+    s6.crisp_text(img, (199 - uw // 2, 224), eta_unit_lbl, s6.mfont(14, True), BLUE, threshold=100)
     s6.crisp_text(img, (96, 268), "0m", s6.mfont(11, True), BLACK, threshold=100)
     s6.crisp_text(img, (274, 268), "60m+", s6.mfont(11, True), BLACK, threshold=100)
 
@@ -224,15 +252,10 @@ def render_morning_mashup(
     draw.rectangle((442, 102, 452, 120), fill=h_accent)
     draw.rectangle((458, 102, 468, 120), fill=h_accent)
 
-    # Auto-fit quote lines
-    for fsize in (21, 19, 17, 15):
-        qf = s6.ufont(fsize, "Bold")
-        qlines = s6.wrap_text_px(q_text, qf, 304, max_lines=6)
-        if len(qlines) <= 6:
-            break
-
+    fsize, qlines = _fit_quote_lines(q_text)
+    qf = s6.ufont(fsize, "Bold")
     qy = 132
-    line_step = max(26, fsize + 14)
+    line_step = max(24, fsize + 14)
     for ql in qlines:
         s6.crisp_text(img, (452, qy), ql, qf, BLACK)
         qy += line_step
