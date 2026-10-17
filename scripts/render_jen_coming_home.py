@@ -1,14 +1,7 @@
 #!/usr/bin/env python3
 """
-Jen Coming Home — colour sidecar renderer.
-
-Bold, glanceable "she's on her way back from work" screen for the 6-colour
-Spectra panel (800x480). Makes the Work -> Home journey the hero: where Jen is,
-how far, when she's home, and whether the house needs prep.
-
-Data source: the "Jen Coming Home" LaraPaper webhook plugin (data_strategy=webhook),
-populated with real Waze/location data pushed from Home Assistant. Falls back to a
---payload JSON file for offline testing.
+render_jen_coming_home.py — Live Tube-Line / Flight-Tracker Radar Stage
+for the 800x480 Spectra 6 panel.
 """
 from __future__ import annotations
 
@@ -20,22 +13,23 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
+
+import spectra6_print as s6
 
 PLUGIN_NAME = "Jen Coming Home"
 OUT_DIR = Path(__file__).resolve().parent / "tmp"
 OUT_PATH = OUT_DIR / "sidecar_jen_coming_home_next.png"
 SOURCE_PATH = OUT_DIR / "sidecar_jen_coming_home_source_next.png"
 
-WIDTH, HEIGHT = 800, 480
-
-BLACK = (0, 0, 0)
-WHITE = (255, 255, 255)
-RED = (255, 0, 0)
-YELLOW = (255, 255, 0)
-BLUE = (0, 0, 255)
-GREEN = (0, 255, 0)
-PANEL_PALETTE = [BLACK, WHITE, RED, YELLOW, BLUE, GREEN]
+WIDTH, HEIGHT = s6.WIDTH, s6.HEIGHT
+BLACK = s6.BLACK
+WHITE = s6.WHITE
+RED = s6.RED
+YELLOW = s6.YELLOW
+BLUE = s6.BLUE
+GREEN = s6.GREEN
+PANEL_PALETTE = s6.PANEL_PALETTE
 
 try:
     _work_anchor_parts = [float(p) for p in os.getenv("TRMNL_WORK_ANCHOR", "0.0,0.0").split(",")]
@@ -66,7 +60,6 @@ def _latlon(s: str) -> tuple[float, float] | None:
 
 
 def coords_from_map_url(url: str) -> tuple[tuple[float, float] | None, tuple[float, float] | None]:
-    """Return (current_position, home) parsed from the Google Maps directions URL."""
     import urllib.parse
 
     try:
@@ -77,10 +70,7 @@ def coords_from_map_url(url: str) -> tuple[tuple[float, float] | None, tuple[flo
 
 
 def data_age_minutes(updated_at: str) -> int | None:
-    """Minutes since the payload's updated_at stamp ('DD Mon HH:MM'), or None."""
-    from datetime import datetime
-
-    raw = updated_at.split("(")[0].strip()
+    raw = str(updated_at or "").split("(")[0].strip()
     for fmt in ("%d %b %Y %H:%M", "%d %b %H:%M"):
         try:
             dt = datetime.strptime(raw, fmt)
@@ -92,20 +82,6 @@ def data_age_minutes(updated_at: str) -> int | None:
     return None
 
 
-def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    base = Path(__file__).resolve().parent
-    local = base / "fonts" / ("Outfit-Bold.ttf" if bold else "Outfit-Regular.ttf")
-    for c in [
-        str(local),
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    ]:
-        try:
-            return ImageFont.truetype(c, size)
-        except OSError:
-            continue
-    return ImageFont.load_default()
-
-
 def load_payload(path: Path) -> dict[str, Any]:
     raw = json.loads(path.read_text(encoding="utf-8"))
     if isinstance(raw, dict) and isinstance(raw.get("merge_variables"), dict):
@@ -114,190 +90,194 @@ def load_payload(path: Path) -> dict[str, Any]:
 
 
 def load_data_from_db() -> dict[str, Any]:
-    """Read the Jen Coming Home plugin webhook payload from the LaraPaper DB."""
     db_paths = [
         "/var/www/html/database/storage/database.sqlite",
         str(Path.home() / "tmp" / "larapaper.sqlite"),
     ]
     for p in db_paths:
-        if not Path(p).exists():
-            continue
-        try:
-            db = sqlite3.connect(p)
-            row = db.execute(
-                "SELECT data_payload, configuration FROM plugins WHERE name = ?", (PLUGIN_NAME,)
-            ).fetchone()
-            db.close()
-            if row and row[0]:
-                payload = json.loads(row[0])
-                data = payload.get("merge_variables", payload)
-                if row[1]:
-                    try:
-                        config = json.loads(row[1])
-                        for k in ("work_anchor", "waypoint_label", "show_home_prep"):
-                            if k in config:
-                                data.setdefault(k, config[k])
-                    except (json.JSONDecodeError, TypeError):
-                        pass
-                return data
-        except Exception as e:  # pragma: no cover - diagnostic only
-            print(f"DB load error {p}: {e}")
+        if Path(p).exists():
+            try:
+                db = sqlite3.connect(p)
+                row = db.execute(
+                    "SELECT data_payload, configuration FROM plugins WHERE name = ? ORDER BY id DESC LIMIT 1",
+                    (PLUGIN_NAME,),
+                ).fetchone()
+                db.close()
+                if row:
+                    raw_payload, raw_cfg = row
+                    data = json.loads(raw_payload or "{}")
+                    data = data.get("merge_variables", data) if isinstance(data, dict) else {}
+                    cfg = json.loads(raw_cfg or "{}")
+                    if isinstance(cfg, dict):
+                        for k, v in cfg.items():
+                            if v not in (None, ""):
+                                data.setdefault(k, v)
+                    return data
+            except Exception as e:
+                print(f"DB read warning ({p}): {e}")
     return {}
 
 
-def rounded(draw, box, radius, **kw):
-    draw.rounded_rectangle(box, radius=radius, **kw)
-
-
-def draw_car(draw, x, y, body, accent):
-    """A chunky little car centred on (x, y)."""
-    rounded(draw, [x - 22, y - 10, x + 22, y + 8], radius=5, fill=body)
-    rounded(draw, [x - 13, y - 19, x + 11, y - 7], radius=4, fill=body)
-    rounded(draw, [x - 9, y - 16, x - 1, y - 9], radius=2, fill=accent)
-    rounded(draw, [x + 1, y - 16, x + 8, y - 9], radius=2, fill=accent)
-    draw.ellipse([x - 16, y + 4, x - 6, y + 14], fill=BLACK)
-    draw.ellipse([x + 6, y + 4, x + 16, y + 14], fill=BLACK)
-    draw.ellipse([x - 14, y + 6, x - 8, y + 12], fill=WHITE)
-    draw.ellipse([x + 8, y + 6, x + 14, y + 12], fill=WHITE)
+def _arrival_clock(eta_min: int, updated_at: str) -> str:
+    raw = str(updated_at or "").split("(")[0].strip()
+    base = None
+    for fmt in ("%d %b %Y %H:%M", "%d %b %H:%M"):
+        try:
+            base = datetime.strptime(raw, fmt)
+            break
+        except Exception:
+            continue
+    if base is None:
+        base = datetime.now()
+    return (base + timedelta(minutes=max(0, eta_min))).strftime("%H:%M")
 
 
 def render(data: dict[str, Any]) -> Image.Image:
-    headline = str(data.get("headline", "Heading Home"))
-    route_label = str(data.get("route_label", "Direct")).strip()
-    commute_state = str(data.get("commute_state", "journey_started"))
-    home_prep = str(data.get("home_prep_status", "Not Needed")).strip()
-    heading_home = str(data.get("heading_home", "Yes")).lower() == "yes"
-    updated_at = str(data.get("updated_at", ""))
-
-    try:
-        eta = int(round(float(data.get("eta_minutes", 0))))
-    except (ValueError, TypeError):
-        eta = 0
-    try:
-        dist = float(data.get("distance_km", 0))
-    except (ValueError, TypeError):
-        dist = 0.0
-
-    arrival = (datetime.now() + timedelta(minutes=max(eta, 0))).strftime("%H:%M")
-    # Position the car from her REAL GPS (origin) along Work->Home, falling back
-    # to the ETA proxy only if the coordinates can't be read.
-    cur, home_pt = coords_from_map_url(str(data.get("map_url", "")))
-    wa_str = str(data.get("work_anchor", "")).strip()
-    if wa_str:
-        wa = _latlon(wa_str)
-        effective_work_anchor = wa if wa else WORK_ANCHOR
-    else:
-        effective_work_anchor = WORK_ANCHOR
-    if cur and home_pt:
-        done = _haversine_km(effective_work_anchor, cur)
-        remaining = _haversine_km(cur, home_pt)
-        progress = max(0.04, min(0.96, done / (done + remaining))) if (done + remaining) > 0 else 0.5
-    else:
-        progress = max(0.06, min(0.94, 1.0 - (eta / 60.0))) if eta > 0 else 0.5
-    age_min = data_age_minutes(updated_at)
-
     img = Image.new("RGB", (WIDTH, HEIGHT), WHITE)
     d = ImageDraw.Draw(img)
 
-    # ---------------- HEADER (blue) ----------------
-    HEAD_H = 86
-    d.rectangle([0, 0, WIDTH, HEAD_H], fill=BLUE)
-    d.text((28, 16), headline.upper(), fill=WHITE, font=font(34, bold=True))
-    d.text((28, 56), ("HOMEWARD BOUND" if heading_home else "STANDBY"),
-           fill=YELLOW, font=font(16, bold=True))
-    pill = [566, 14, 782, 72]
-    rounded(d, pill, radius=12, fill=WHITE)
-    d.text((582, 22), "ARRIVES HOME", fill=BLACK, font=font(13, bold=True))
-    d.text((582, 36), arrival, fill=RED, font=font(34, bold=True))
-    d.rectangle([0, HEAD_H, WIDTH, HEAD_H + 6], fill=YELLOW)
+    headline = str(data.get("headline") or data.get("headline_fallback") or "JEN IS HEADING HOME").strip().upper()
+    route_label = str(data.get("route_label") or "Work to Home").strip()
+    updated_at = str(data.get("updated_at") or "").strip()
+    home_prep = str(data.get("home_prep_status") or "Not Needed").strip()
+    prep_note = str(data.get("prep_note") or "Sit tight \u00b7 house ready").strip()
+    commute_state = str(data.get("commute_state") or "in_progress").strip().upper().replace("_", " ")
 
-    # ---------------- HERO: Work -> Home journey ----------------
-    base_y = 250
-    x0, x1 = 92, 708
-    car_x = int(x0 + (x1 - x0) * progress)
+    try:
+        eta = max(0, int(round(float(data.get("eta_minutes", 12)))))
+    except (TypeError, ValueError):
+        eta = 12
 
-    d.line([(x0, base_y), (car_x, base_y)], fill=GREEN, width=16)
-    d.line([(car_x, base_y), (x1, base_y)], fill=BLACK, width=6)
+    try:
+        dist = max(0.0, float(data.get("distance_km", 0.0)))
+        has_dist = data.get("distance_km") not in (None, "")
+    except (TypeError, ValueError):
+        dist = 0.0
+        has_dist = False
 
-    if commute_state == "via_clean_bean":
-        wlabel = str(data.get("waypoint_label", "")).strip() or "CLEAN BEAN"
-        wx = int(x0 + (x1 - x0) * 0.42)
-        d.ellipse([wx - 9, base_y - 9, wx + 9, base_y + 9], fill=YELLOW, outline=BLACK, width=2)
-        d.text((wx, base_y + 16), wlabel, fill=BLACK, font=font(12, bold=True), anchor="ma")
-
-    d.ellipse([x0 - 18, base_y - 18, x0 + 18, base_y + 18], fill=RED, outline=BLACK, width=2)
-    d.rectangle([x0 - 7, base_y - 6, x0 + 7, base_y + 6], fill=WHITE)
-    d.text((x0, base_y + 30), "WORK", fill=BLACK, font=font(15, bold=True), anchor="ma")
-    d.ellipse([x1 - 20, base_y - 20, x1 + 20, base_y + 20], fill=GREEN, outline=BLACK, width=2)
-    d.polygon([(x1 - 9, base_y + 2), (x1, base_y - 9), (x1 + 9, base_y + 2)], fill=WHITE)
-    d.rectangle([x1 - 6, base_y + 1, x1 + 6, base_y + 8], fill=WHITE)
-    d.text((x1, base_y + 32), "HOME", fill=BLACK, font=font(15, bold=True), anchor="ma")
-
-    bw, bh = 156, 86
-    bx = max(x0, min(car_x - bw // 2, x1 - bw))
-    by = base_y - 150
-    rounded(d, [bx, by, bx + bw, by + bh], radius=14, fill=RED)
-    d.polygon([(car_x - 12, by + bh), (car_x + 12, by + bh), (car_x, by + bh + 18)], fill=RED)
-    d.text((bx + bw // 2, by + 12), str(eta) if eta > 0 else "?",
-           fill=WHITE, font=font(54, bold=True), anchor="ma")
-    d.text((bx + bw // 2, by + 64), "MIN AWAY", fill=WHITE, font=font(15, bold=True), anchor="ma")
-
-    draw_car(d, car_x, base_y, BLACK, YELLOW)
-
-    # Route + distance subtitle (no double "via": show the label as given).
-    sub = route_label
-    if dist > 0:
-        sub = f"{sub}   ·   {dist:.1f} km to go" if sub else f"{dist:.1f} km to go"
-    if sub:
-        d.text((WIDTH // 2, base_y + 58), sub, fill=BLACK, font=font(18, bold=True), anchor="ma")
-
-    # Freshness stamp — makes a stale reading obvious rather than looking live.
-    if age_min is not None:
-        stamp = f"updated {updated_at}  ·  live" if age_min <= 8 else f"updated {updated_at}  ·  {age_min}m old"
-        scol = BLACK if age_min <= 8 else RED
+    # Compute progress fraction (0.12 .. 0.92)
+    cur_pos, home_pos = coords_from_map_url(str(data.get("map_url") or ""))
+    if cur_pos and home_pos and WORK_ANCHOR != (0.0, 0.0):
+        total_km = max(1.0, _haversine_km(WORK_ANCHOR, home_pos))
+        rem_km = _haversine_km(cur_pos, home_pos)
+        progress = max(0.12, min(0.92, 1.0 - (rem_km / total_km)))
+    elif has_dist and dist > 0:
+        progress = max(0.12, min(0.92, 1.0 - min(1.0, dist / 25.0)))
     else:
-        stamp, scol = (f"updated {updated_at}" if updated_at else ""), BLACK
-    if stamp:
-        d.text((WIDTH // 2, base_y + 84), stamp, fill=scol, font=font(13, bold=True), anchor="ma")
+        progress = max(0.12, min(0.92, 1.0 - min(1.0, eta / 40.0)))
 
-    # ---------------- PREP CARD (footer) ----------------
-    show_prep = str(data.get("show_home_prep", True)).lower() not in ("false", "0", "")
-    if not show_prep:
-        return img
+    eta_clock = _arrival_clock(eta, updated_at)
 
-    cy0, cy1 = 360, 462
-    m = 26
+    # --- 1. TOP HERO HEADER (y=0..95) ---
+    d.rectangle((0, 0, WIDTH, 90), fill=BLUE)
+    d.rectangle((0, 90, WIDTH, 95), fill=YELLOW)
+    s6.pill(img, 18, 14, "LIVE TRACKER", bg=GREEN, fg=BLACK, size=9, pad_x=10, pad_y=4)
+    s6.crisp_text(img, (18, 44), s6.fit_text_px(headline, s6.ufont(26, "Black"), 480), s6.ufont(26, "Black"), WHITE)
+
+    # Split ETA / Arrives Card in top right
+    d.rounded_rectangle((514, 12, 784, 78), radius=10, fill=WHITE, outline=BLACK, width=3)
+    d.rounded_rectangle((514, 12, 646, 78), radius=10, fill=RED, outline=BLACK, width=3)
+    eta_txt = "HOME" if eta == 0 else f"{eta} MIN"
+    s6.crisp_text(img, (526, 18), s6.fit_text_px(eta_txt, s6.ufont(24, "Black"), 110), s6.ufont(24, "Black"), WHITE)
+    s6.crisp_text(img, (528, 52), "AWAY NOW", s6.mfont(10, True), YELLOW, threshold=100)
+    s6.crisp_text(img, (660, 18), "ETA HOME", s6.mfont(10, True), BLACK, threshold=100)
+    s6.crisp_text(img, (658, 38), eta_clock, s6.ufont(24, "Black"), BLACK)
+
+    # --- 2. CENTER ROUTE MAP STAGE (y=110..336) ---
+    s6.riso_card(img, (16, 110, 780, 336), bg=WHITE, radius=14, shadow=4, border=3)
+    s6.fill_halftone_box(img, (19, 113, 777, 272), WHITE, BLUE, mode="sparse", radius=11, border=0)
+    d.line((16, 272, 780, 272), fill=BLACK, width=3)
+
+    track_y = 196
+    x_start, x_end = 68, 724
+    car_x = int(x_start + (x_end - x_start) * progress)
+
+    d.rounded_rectangle((x_start, track_y - 10, x_end, track_y + 10), radius=10, fill=WHITE, outline=BLACK, width=3)
+    d.rounded_rectangle((x_start, track_y - 10, max(x_start + 20, car_x), track_y + 10), radius=10, fill=GREEN, outline=BLACK, width=3)
+
+    # Parse origin/destination labels from route_label if formatted "A to B"
+    if " to " in route_label.lower():
+        parts = route_label.split(" to ", 1) if " to " in route_label else route_label.split(" TO ", 1)
+        orig_lbl = parts[0].strip().upper()[:11]
+        dest_lbl = parts[1].strip().upper()[:11]
+    else:
+        orig_lbl, dest_lbl = "START", "DESTINATION"
+
+    waypoints = [
+        (68, "WORK", orig_lbl),
+        (286, "SECTOR 1", "PASSED" if progress >= 0.35 else "AHEAD"),
+        (504, "SECTOR 2", "PASSED" if progress >= 0.68 else "AHEAD"),
+        (724, "HOME", dest_lbl),
+    ]
+    for idx, (wx, wtitle, wsub) in enumerate(waypoints):
+        passed = car_x >= wx
+        wcol = RED if idx == 0 else YELLOW if idx == 3 else (GREEN if passed else WHITE)
+        wfg = WHITE if wcol == RED else BLACK
+        d.ellipse((wx - 18, track_y - 18, wx + 18, track_y + 18), fill=wcol, outline=BLACK, width=3)
+        d.ellipse((wx - 6, track_y - 6, wx + 6, track_y + 6), fill=wfg)
+        d.rounded_rectangle((wx - 50, track_y + 24, wx + 50, track_y + 64), radius=6, fill=WHITE, outline=BLACK, width=2)
+        s6.crisp_text(img, (wx - 42, track_y + 28), s6.fit_text_px(wtitle, s6.ufont(10, "Black"), 84), s6.ufont(10, "Black"), BLACK)
+        s6.crisp_text(img, (wx - 42, track_y + 45), s6.fit_text_px(wsub, s6.mfont(9, True), 84), s6.mfont(9, True), BLACK, threshold=100)
+
+    # Car Callout Bubble above car_x
+    bubble_cx = max(100, min(696, car_x))
+    d.rounded_rectangle((bubble_cx - 68, 122, bubble_cx + 68, 168), radius=8, fill=YELLOW, outline=BLACK, width=3)
+    d.polygon([(car_x - 8, 168), (car_x + 8, 168), (car_x, 180)], fill=BLACK)
+    dist_callout = f"{dist:.1f} KM LEFT" if has_dist else f"{int(progress * 100)}% DONE"
+    s6.crisp_text(img, (bubble_cx - 56, 128), s6.fit_text_px(dist_callout, s6.ufont(12, "Black"), 112), s6.ufont(12, "Black"), BLACK)
+    s6.crisp_text(img, (bubble_cx - 56, 147), s6.fit_text_px(commute_state, s6.mfont(9, True), 112), s6.mfont(9, True), RED, threshold=100)
+
+    # Car token
+    d.rounded_rectangle((car_x - 22, track_y - 18, car_x + 22, track_y + 18), radius=8, fill=BLACK, outline=WHITE, width=2)
+    d.rectangle((car_x - 12, track_y - 8, car_x + 12, track_y + 4), fill=YELLOW)
+
+    # Telemetry strip inside stage (y=274..336)
+    s6.crisp_text(img, (32, 284), s6.fit_text_px(f"ROUTE: {route_label.upper()}", s6.ufont(15, "Bold"), 560), s6.ufont(15, "Bold"), BLACK)
+    age_min = data_age_minutes(updated_at)
+    fresh_str = f"UPDATED {updated_at.upper()}" if updated_at else "LIVE TELEMETRY"
+    if age_min is not None and age_min > 8:
+        fresh_str += f" ({age_min}M OLD)"
+    s6.crisp_text(img, (32, 310), s6.fit_text_px(f"WAZE LIVE \u00b7 {int(progress * 100)}% COMPLETE \u00b7 {fresh_str}", s6.mfont(11, True), 560), s6.mfont(11, True), BLACK, threshold=100)
+    s6.pill(img, 608, 288, "HEADING HOME", bg=GREEN, fg=BLACK, size=9, pad_x=10, pad_y=5)
+
+    # --- 3. BOTTOM HOME-PREP CARD (y=352..464) ---
     prep_l = home_prep.lower()
-    if "active" in prep_l:
-        bg, fg, big, small = GREEN, BLACK, "HOME PREP RUNNING", "Heating's already on for her."
-        dot = GREEN
-    elif "not" in prep_l:
-        # "Not Needed" — must be checked before the "need" match below, since
-        # the substring "need" also appears inside "not needed".
-        bg, fg, big, small = WHITE, BLACK, "ALL SET AT HOME", "Nothing to do — sit tight."
-        dot = GREEN
+    if "not" in prep_l:
+        prep_title, prep_tint = "ALL SET", GREEN
     elif "need" in prep_l:
-        bg, fg, big, small = YELLOW, BLACK, "PREP THE HOUSE", f"Heating on before she's back — ~{eta} min."
-        dot = RED
+        prep_title, prep_tint = "PREP NOW", YELLOW
+    elif "active" in prep_l:
+        prep_title, prep_tint = "RUNNING", GREEN
     else:
-        bg, fg, big, small = WHITE, BLACK, "ALL SET AT HOME", "Nothing to do — sit tight."
-        dot = GREEN
-    rounded(d, [m, cy0, WIDTH - m, cy1], radius=16, fill=bg, outline=BLACK, width=3)
-    d.ellipse([WIDTH - m - 64, cy0 + 26, WIDTH - m - 16, cy0 + 74], fill=dot, outline=BLACK, width=2)
-    d.text((m + 28, cy0 + 18), big, fill=fg, font=font(30, bold=True))
-    d.text((m + 28, cy0 + 58), small, fill=fg, font=font(17, bold=True))
+        prep_title, prep_tint = "ALL SET", GREEN
 
+    s6.riso_card(img, (16, 352, 780, 464), bg=WHITE, radius=12, shadow=4, border=3)
+    s6.fill_halftone_box(img, (19, 355, 240, 461), WHITE, prep_tint, mode="sparse", radius=9, border=0)
+    d.line((240, 352, 240, 464), fill=BLACK, width=3)
+    s6.crisp_text(img, (32, 368), "HOME PREP", s6.mfont(12, True), BLACK, threshold=100)
+    s6.crisp_text(img, (32, 390), prep_title, s6.ufont(24, "Black"), BLACK)
+    s6.crisp_text(img, (32, 428), s6.fit_text_px(home_prep.upper(), s6.mfont(11, True), 196), s6.mfont(11, True), BLACK, threshold=100)
+
+    checks = [
+        ("CLIMATE", s6.fit_text_px(prep_note.upper(), s6.ufont(11, "Black"), 140), GREEN),
+        ("ARRIVAL", f"ETA {eta_clock} ({eta}M)", YELLOW),
+        ("STATUS", commute_state[:12] or "ACTIVE", GREEN),
+    ]
+    cx = 258
+    for ctitle, cval, ccol in checks:
+        d.rounded_rectangle((cx, 368, cx + 162, 448), radius=8, fill=WHITE, outline=BLACK, width=2)
+        d.rectangle((cx, 368, cx + 162, 394), fill=ccol)
+        d.line((cx, 394, cx + 162, 394), fill=BLACK, width=2)
+        s6.crisp_text(img, (cx + 10, 374), ctitle, s6.mfont(11, True), BLACK, threshold=100)
+        s6.crisp_text(img, (cx + 10, 408), s6.fit_text_px(cval, s6.ufont(11, "Black"), 142), s6.ufont(11, "Black"), BLACK)
+        cx += 172
+
+    img.info["spectra6_exact"] = True
     return img
 
 
 def remap(img: Image.Image) -> Image.Image:
-    pal = Image.new("P", (1, 1))
-    flat: list[int] = []
-    for rgb in PANEL_PALETTE:
-        flat += list(rgb)
-    flat += [0, 0, 0] * (256 - len(PANEL_PALETTE))
-    pal.putpalette(flat)
-    return img.quantize(palette=pal, dither=0)
+    return s6.quantize_for_panel(img)
 
 
 def main() -> None:

@@ -6,6 +6,9 @@ from PIL import Image
 import spectra6_print as s6
 import render_bus_departures as bus_renderer
 import render_sonos_sidecar as sonos_renderer
+import render_calendar_dayview as cal_renderer
+import render_morning_mashup as mashup_renderer
+import render_jen_coming_home as commute_renderer
 
 
 def _assert_panel_image(img: Image.Image, label: str) -> None:
@@ -83,7 +86,107 @@ def test_sonos_renderer() -> None:
     print("OK sonos renderer")
 
 
+def test_calendar_renderer() -> None:
+    payload = {
+        "today": "2026-10-17",
+        "theme": "light",
+        "layout": "featured",
+        "days": [
+            {
+                "date": "2026-10-22",
+                "day_name": "Thursday",
+                "calendars": [
+                    {
+                        "name": "fam",
+                        "label": "FAMILY_UTC",
+                        "color": [0, 255, 0],
+                        "events": [
+                            {
+                                "summary": "Smart meter fitting appointment",
+                                "start": "2026-10-22T13:00:00",
+                                "end": "2026-10-22T17:00:00",
+                                "all_day": False,
+                                "description": "British Gas smart meter fitting",
+                            }
+                        ],
+                    },
+                    {
+                        "name": "out",
+                        "label": "OUTLOOK",
+                        "color": [255, 140, 0],
+                        "events": [
+                            {
+                                "summary": "Orange Calendar Event",
+                                "start": "2026-10-22T16:20:00",
+                                "end": "2026-10-22T16:40:00",
+                                "all_day": False,
+                                "description": "Check orange checkerboard spine",
+                            }
+                        ],
+                    },
+                ],
+            }
+        ],
+    }
+    src = cal_renderer.render(payload)
+    assert src.info.get("spectra6_exact") is True, "calendar must use spectra6_exact"
+    panel = cal_renderer.index_for_panel(src)
+    _assert_panel_image(panel, "calendar_featured")
+
+    empty_src = cal_renderer.render({"today": "2026-10-17", "days": []})
+    _assert_panel_image(cal_renderer.index_for_panel(empty_src), "calendar_empty")
+    print("OK calendar renderer")
+
+
+def test_morning_mashup_renderer() -> None:
+    jen_data = {
+        "eta_minutes": 39,
+        "route_label": "Wilder Street to Work via M4",
+        "distance_km": 29.2,
+        "leave_by": "07:15",
+        "traffic_state": "Light traffic",
+        "weather_temp": 7.0,
+        "weather_condition": "Clear",
+    }
+    quotes = [
+        {
+            "text": "I would die, and I would die for my friends. I can't believe I almost forgot that I had friends.",
+            "character": "Neville Longbottom",
+            "book": "Order of the Phoenix",
+            "house": "Gryffindor",
+        }
+    ]
+    src = mashup_renderer.render_morning_mashup(jen_data, quotes, {"style": "risograph"}, 0, 0)
+    assert src.info.get("spectra6_exact") is True, "morning_mashup must use spectra6_exact"
+    panel = mashup_renderer.remap_to_panel_palette(src)
+    _assert_panel_image(panel, "morning_mashup")
+    print("OK morning mashup renderer")
+
+
+def test_jen_coming_home_renderer() -> None:
+    data = {
+        "headline": "Heading Home",
+        "eta_minutes": 3,
+        "route_label": "Bond Street South to Wilder Street",
+        "distance_km": 0.8,
+        "commute_state": "near_home",
+        "heading_home": True,
+        "home_prep_status": "Not Needed",
+        "prep_note": "Heating 21.5C comfort",
+        "updated_at": "17 Oct 17:01",
+    }
+    src = commute_renderer.render(data)
+    assert src.info.get("spectra6_exact") is True, "jen_coming_home must use spectra6_exact"
+    panel = commute_renderer.remap(src)
+    _assert_panel_image(panel, "jen_coming_home")
+    _assert_panel_image(commute_renderer.remap(commute_renderer.render({})), "jen_coming_home_empty")
+    print("OK jen coming home renderer")
+
+
 if __name__ == "__main__":
     test_primitives()
     test_bus_renderer()
     test_sonos_renderer()
+    test_calendar_renderer()
+    test_morning_mashup_renderer()
+    test_jen_coming_home_renderer()
