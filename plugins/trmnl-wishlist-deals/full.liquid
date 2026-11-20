@@ -1,0 +1,23 @@
+<div class="layout layout--col">
+  <div class="title_bar">
+    <span class="title">WISHLIST DEALS</span>
+    <span class="instance">{{ counts.deals_now }} active · {{ counts.all_time_lows }} ATL</span>
+  </div>
+  <div class="list">
+    {% for deal in deals limit:5 %}
+    <div class="item">
+      <div class="meta">
+        <span class="index">{{ deal.category }}</span>
+      </div>
+      <div class="content">
+        <span class="title title--small">{{ deal.short_title }}</span>
+        <span class="description">
+          £{{ deal.current_price }}
+          {% if deal.pct_vs_median %} ({{ deal.pct_vs_median }}% vs 60d med){% endif %}
+          {% if deal.voucher %} · {{ deal.voucher }}{% endif %}
+        </span>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>

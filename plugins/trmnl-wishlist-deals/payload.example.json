@@ -1,0 +1,28 @@
+{
+  "generated_at": "2026-11-20T08:25:00+00:00",
+  "counts": {
+    "tracked": 293,
+    "active": 256,
+    "deals_now": 12,
+    "all_time_lows": 4
+  },
+  "deals": [
+    {
+      "product_id": 51,
+      "asin": "B01LZL2JI1",
+      "title": "fischer 555006 DUOPOWER Wall Plug, Red/Grey, 6x30, Set of 100 Pieces",
+      "short_title": "fischer 555006 DUOPOWER Wall Plug, Red/Grey...",
+      "category": "Tools & DIY",
+      "current_price": 4.99,
+      "effective_target": 14.02,
+      "median_60d": 15.22,
+      "pct_vs_median": -67.2,
+      "min_all": 4.99,
+      "is_atl": true,
+      "truth_key": "atl",
+      "truth_label": "ALL-TIME LOW",
+      "voucher": null,
+      "daily_points": [["2026-11-01", 15.83], ["2026-11-10", 15.22], ["2026-11-20", 4.99]]
+    }
+  ]
+}

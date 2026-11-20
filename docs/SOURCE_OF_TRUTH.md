@@ -42,6 +42,8 @@ Live hosts are allowed to run the system, but they are not allowed to become the
 | `/etc/systemd/system/trmnl-display-night-stop.{timer,service}` | `deploy/trmnl-display-night-stop.{timer,service}` | `docs/OPERATIONS.md` |
 | `/config/packages/trmnl_*.yaml` | `config/packages/` | `docs/HA_DISPLAY_ORCHESTRATION_PLAN.md` (resolver + mode apply); `docs/HA_COLOUR_DASHBOARD_PLAN.md` (HA dashboard sidecar); per-package READMEs in each package |
 | TRMNL-specific `khpi5` cron entries | `deploy/khpi5/trmnl-crontab.txt` | `docs/OPERATIONS.md` |
+| `/home/dave/trmnl-display-scripts/render_wishlist_deals.py` & `/home/dave/bin/trmnl-{update,refresh}-deals-sidecar` | `scripts/render_wishlist_deals.py`, `scripts/trmnl_update_deals_sidecar_image.sh`, `scripts/trmnl_refresh_deals_sidecar.sh` | `plugins/trmnl-wishlist-deals/README.md` |
+| LaraPaper plugin `id=29` (`Wishlist Deals`) | `plugins/trmnl-wishlist-deals/`, `scripts/seed_deals_plugin.php` | `plugins/trmnl-wishlist-deals/README.md` |
 | Live hardware identity and scan results | `docs/HARDWARE.md` | `docs/SOURCE_OF_TRUTH.md` (this file) |
 | `input_datetime.trmnl_jen_morning_{start,end}` + `input_boolean.trmnl_jen_morning_enabled` + `input_select.trmnl_display_mode` + mode toggles (HA helpers, not in repo) | (live on HA only) | `config/packages/trmnl_display_orchestration.yaml` (consumer); `config/packages/trmnl_jen_morning.yaml` (jen_morning); `docs/TRMNL_ORCHESTRATION_AUDIT_2026-06-26.md` (current live values) |
 

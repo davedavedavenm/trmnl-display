@@ -39,6 +39,7 @@ plugin_name_for_mode() {
     dave_commute) echo "${TRMNL_MODE_PLUGIN_DAVE_COMMUTE:-}" ;;
     alert) echo "${TRMNL_MODE_PLUGIN_ALERT:-Alert}" ;;
     bus) echo "${TRMNL_MODE_PLUGIN_BUS:-UK Bus Departures (TransportAPI)}" ;;
+    deals) echo "${TRMNL_MODE_PLUGIN_DEALS:-Wishlist Deals}" ;;
     *) return 1 ;;
   esac
 }
@@ -297,6 +298,11 @@ fi
 if [[ "${MODE}" == "jen_commute" ]]; then
   echo "Jen Coming Home mode activated. Triggering immediate refresh..."
   /home/dave/bin/trmnl-refresh-jen-coming-home-sidecar --force || true
+fi
+
+if [[ "${MODE}" == "deals" ]]; then
+  echo "Wishlist Deals mode activated. Triggering immediate refresh..."
+  /home/dave/bin/trmnl-refresh-deals-sidecar || true
 fi
 
 # Wake up the physical display client to force an immediate pull of the new mode/content

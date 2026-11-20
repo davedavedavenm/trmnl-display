@@ -1,0 +1,14 @@
+name: Wishlist Deals
+no_screen_padding: 'no'
+dark_mode: 'no'
+strategy: polling
+polling_url: http://192.168.1.113:8099/deals.json
+polling_verb: get
+refresh_interval: 60
+id: trmnl-wishlist-deals
+custom_fields:
+  - keyname: limit
+    name: Deal Count
+    field_type: number
+    default: 5
+    description: Number of deals shown on screen.
