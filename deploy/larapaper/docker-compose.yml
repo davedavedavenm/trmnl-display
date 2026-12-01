@@ -15,6 +15,8 @@ services:
         volumes:
             - database:/var/www/html/database/storage
             - storage:/var/www/html/storage/app/public/images/generated
+            - ./patches/colour-sidecar.patch:/etc/trmnl/colour-sidecar.patch:ro
+            - ./patches/40-colour-sidecar.sh:/etc/entrypoint.d/40-colour-sidecar.sh:ro
             - ./nginx/proxy_map.conf:/etc/nginx/conf.d/proxy_map.conf:ro
             - ./nginx/fastcgi_params:/etc/nginx/fastcgi_params:ro
         restart: unless-stopped

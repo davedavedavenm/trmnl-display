@@ -13,37 +13,25 @@ Python dependencies for companion scripts are listed in `requirements.txt`.
 
 ## LaraPaper on khpi5
 
-Repo files:
+The deployment tracks `ghcr.io/usetrmnl/larapaper:latest`. The 04:00 job pulls the app image and tests the local colour and preview patch in a disposable container before updating the live app. If the upstream code no longer matches, the job exits before replacing the running container. Review the changes against the new release and update `deploy/larapaper/patches/colour-sidecar.patch`.
 
-- `deploy/larapaper/docker-compose.yml`
-- `deploy/larapaper/nginx/proxy_map.conf`
-- `deploy/larapaper/nginx/fastcgi_params`
-- `deploy/larapaper/.env.example`
+Keep the existing Laravel key and public URL in `/home/dave/larapaper/.env` as `LARAPAPER_APP_KEY` and `LARAPAPER_APP_URL`. Before a manual version change, take a SQLite online backup and save the generated images, Compose files, nginx configuration and previous image digest.
 
-Deploy:
+Deploy the updater and its dependencies together. The same updater runs from cron and during manual upgrades.
 
 ```bash
+ssh khpi5 "mkdir -p /home/dave/larapaper/patches"
+scp deploy/larapaper/patches/colour-sidecar.patch deploy/larapaper/patches/40-colour-sidecar.sh khpi5:/home/dave/larapaper/patches/
+scp scripts/restore_color_model.py khpi5:/home/dave/restore_color_model.py
+scp deploy/khpi5/larapaper-upgrade-and-patch.sh khpi5:/home/dave/bin/
 scp deploy/larapaper/docker-compose.yml khpi5:/home/dave/larapaper/docker-compose.yml
-scp deploy/larapaper/nginx/proxy_map.conf khpi5:/home/dave/larapaper/nginx/proxy_map.conf
-scp deploy/larapaper/nginx/fastcgi_params khpi5:/home/dave/larapaper/nginx/fastcgi_params
-ssh khpi5 "cd /home/dave/larapaper && docker compose up -d"
+scp deploy/larapaper/nginx/fastcgi_params deploy/larapaper/nginx/proxy_map.conf khpi5:/home/dave/larapaper/nginx/
+ssh khpi5 "chmod +x /home/dave/bin/larapaper-upgrade-and-patch.sh && /home/dave/bin/larapaper-upgrade-and-patch.sh"
 ```
 
-Live secrets belong in the deployment environment. Do not commit a real Laravel `APP_KEY`.
+The image startup hook applies the patch before nginx, PHP-FPM and the queue worker start. The updater verifies container health, preserves upstream webhook validation, and restores the Spectra 6 device model. The 05:00 cron also runs the model guard after catalogue syncs. Inspect operational results with `journalctl -t larapaper-update` and `journalctl -t trmnl-db-restore`.
 
-### Upstream Version Notes
-
-Read-only check on `2026-05-19` found the live container running `ghcr.io/usetrmnl/larapaper:latest` with image label version `0.34.0`. The latest upstream release observed that day was `0.35.0`, published `2026-05-13`.
-
-The live container was then updated in place to `0.35.0` on `2026-05-19` without pinning the image reference. Backups were written on `khpi5` under `/home/dave/larapaper/backups/` before the update.
-
-Before pulling a newer LaraPaper image:
-
-- verify `/home/dave/larapaper/.env` contains `LARAPAPER_APP_KEY`
-- review `deploy/larapaper/patches/` because container-local patches may be lost
-- specifically re-check `deploy/larapaper/patches/recipe-webhook-route-parameter.md`; upstream `0.35.0` includes a fix for the recipe webhook route parameter, so that patch was not reapplied after the 2026-05-19 update
-- reapply `deploy/larapaper/patches/relative-preview-image-urls.md` if LAN device previews still need relative image URLs
-- re-run the post-deploy checks and confirm the Pi still renders `800x480` colour output as `4-bpp`
+On 1 December 2026, version `0.50.0` replaced `0.49.0`. The release adds cross-playlist dragging and an optional cache for polling timeouts. It also preserves polling headers across recipe export and import. [Upstream release notes](https://github.com/usetrmnl/larapaper/releases/tag/0.50.0)
 
 ## khpi5 Companion Scripts
 

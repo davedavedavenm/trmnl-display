@@ -1,0 +1,64 @@
+--- a/resources/views/livewire/device-dashboard.blade.php
++++ b/resources/views/livewire/device-dashboard.blade.php
+@@ -38,7 +38,7 @@
+                     $current_image_uuid = $device->current_screen_image;
+                     if ($current_image_uuid) {
+                         $file_extension = Storage::disk('public')->exists('images/generated/'.$current_image_uuid.'.png') ? 'png' : 'bmp';
+-                        $current_image_url = Storage::disk('public')->url('images/generated/'.$current_image_uuid.'.'.$file_extension);
++                        $current_image_url = '/storage/images/generated/'.$current_image_uuid.'.'.$file_extension;
+                     } else {
+                         $current_image_url = asset('storage/images/setup-logo.bmp');
+                     }
+--- a/resources/views/livewire/devices/configure.blade.php
++++ b/resources/views/livewire/devices/configure.blade.php
+@@ -377,7 +377,7 @@
+             $current_image_uuid = $device->current_screen_image;
+             if ($current_image_uuid) {
+                 $file_extension = Storage::disk('public')->exists('images/generated/'.$current_image_uuid.'.png') ? 'png' : 'bmp';
+-                $current_image_url = Storage::disk('public')->url('images/generated/'.$current_image_uuid.'.'.$file_extension);
++                $current_image_url = '/storage/images/generated/'.$current_image_uuid.'.'.$file_extension;
+             } else {
+                 $current_image_url = asset('storage/images/setup-logo.bmp');
+             }
+--- a/app/Models/Plugin.php
++++ b/app/Models/Plugin.php
+@@ -359,6 +359,10 @@
+
+     public function isDataStale(): bool
+     {
++        if (str_starts_with($this->current_image ?? '', 'sidecar_')) {
++            return false;
++        }
++
+         $handlerStale = $this->handler()?->isDataStale($this);
+         if ($handlerStale !== null) {
+             return $handlerStale;
+--- a/app/Services/ImageGenerationService.php
++++ b/app/Services/ImageGenerationService.php
+@@ -520,7 +520,7 @@
+      */
+     public static function resetIfNotCacheable(?Plugin $plugin, Device|DeviceModel|null $deviceOrModel = null, ?TextScaleLevel $textScaleLevel = null): void
+     {
+-        if (! $plugin?->id) {
++        if (! $plugin?->id || str_starts_with($plugin->current_image ?? '', 'sidecar_')) {
+             return;
+         }
+
+--- a/app/Http/Controllers/Api/PluginWebhookController.php
++++ b/app/Http/Controllers/Api/PluginWebhookController.php
+@@ -55,10 +55,11 @@
+             return response()->json(Plugin::oversizedDataPayloadErrorPayload(), 413);
+         }
+
+-        $plugin->update([
+-            'data_payload' => $mergeVariables,
+-            'data_payload_updated_at' => now(),
+-        ]);
++        $update = ['data_payload' => $mergeVariables];
++        if (! str_starts_with($plugin->current_image ?? '', 'sidecar_')) {
++            $update['data_payload_updated_at'] = now();
++        }
++        $plugin->update($update);
+
+         return response()->json(['message' => 'Data updated successfully']);
+     }

@@ -1,0 +1,53 @@
+diff --git a/rpi/examples/show_img/main.cpp b/rpi/examples/show_img/main.cpp
+index 0c55377..febf60e 100644
+--- a/rpi/examples/show_img/main.cpp
++++ b/rpi/examples/show_img/main.cpp
+@@ -203,16 +203,11 @@ unsigned char GetBWYRPixel(int r, int g, int b)
+ //
+-const int iSpectraRGB[] = { // r, g, b
+-//    18,  12,   16,  // black
+-//    165, 165,  165, // white
+-//    150, 131,  39,  // yellow
+-//    82,  24,   10,  // red
+-//    40,  72,   123, // blue
+-//    89,  104,  63,  // green
+-
+-    0, 0, 0, // black = 0
+-    192,192,192, // white = 1
+-    192,192,0, // yellow = 2
+-    192,0,0, // red = 3
+-    0,0,192, // blue = 4
+-    0,192,0, // green = 5
++const int iSpectraRGB[] = { // r, g, b (Pimoroni ACeP DESATURATED_PALETTE)
++//    0=BLACK, 1=WHITE, 2=GREEN, 3=BLUE, 4=RED, 5=YELLOW, 6=ORANGE
++    0, 0, 0,             // black = 0
++    255,255,255,         // white = 1
++    0, 255, 0,           // green = 2
++    0, 0, 255,           // blue = 3
++    255, 0, 0,           // red = 4
++    255,255, 0,          // yellow = 5
++    255,140, 0,          // orange = 6
+ };
+@@ -232,3 +227,3 @@ void CreateSpectra6Pal(const int *pSrc, uint8_t *pDest)
+         min_index = 0;
+-        for (j=0; j<6; j++) { // match to the closes Spectra6 color
++        for (j=0; j<7; j++) { // match to the closes Spectra6 color
+             r1 = pSrc[j*3];
+diff --git a/src/bb_ep.inl b/src/bb_ep.inl
+index 8aa8052..9dbf964 100644
+--- a/src/bb_ep.inl
++++ b/src/bb_ep.inl
+@@ -81,3 +81,3 @@ const uint8_t u8Colors_4clr_v2[16] = {  // black white red yellow
+ const uint8_t u8Colors_7clr[16] = {  // ACeP 7-color
+-    BBEP_BLACK, BBEP_WHITE, BBEP_YELLOW, BBEP_RED, BBEP_BLUE, BBEP_GREEN, BBEP_ORANGE, BBEP_BLACK,
++    0x00, 0x01, 0x05, 0x04, 0x03, 0x02, 0x06, 0x00,
+     BBEP_BLACK, BBEP_BLACK, BBEP_BLACK, BBEP_BLACK, BBEP_BLACK, BBEP_BLACK, BBEP_BLACK, BBEP_BLACK
+@@ -85,5 +85,5 @@ const uint8_t u8Colors_7clr[16] = {  // ACeP 7-color
+
+-const uint8_t u8Colors_spectra[16] = {  // Spectra 6
+-    BBEP_BLACK, BBEP_WHITE, BBEP_YELLOW, BBEP_RED, 0x05, 0x06, BBEP_BLACK, BBEP_BLACK,
+-    BBEP_BLACK, BBEP_BLACK, BBEP_BLACK, BBEP_BLACK, BBEP_BLACK, BBEP_BLACK, BBEP_BLACK, BBEP_BLACK
++const uint8_t u8Colors_spectra[16] = {  // ACeP 7-color (Pimoroni convention: 0=B,1=W,2=G,3=Bl,4=R,5=Y,6=O)
++    0x00, 0x01, 0x06, 0x05, 0x03, 0x02, 0x03, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+ };

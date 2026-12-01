@@ -25,4 +25,4 @@ Validation:
 curl -I http://192.168.1.143:4567/storage/images/generated/<uuid>.png
 ```
 
-The response should be `200 OK`. This patch may need to be reapplied after pulling a new `ghcr.io/usetrmnl/larapaper` image.
+The response should be `200 OK`. The 0.50.0 updater applies and checks both template changes through `colour-sidecar.patch`. Use the updater in `docs/DEPLOYMENT.md` when replacing the app container.

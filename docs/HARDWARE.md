@@ -105,6 +105,10 @@ The `show_img --help` text mentions generic automatic conversion to 2-bit graysc
 
 ### Driver Source
 
+The 1 December 2026 Pi build uses `bb_epaper` at `74e05d8`, `PNGdec` at `24c7bf7` and `JPEGDEC` at `ff585f2`. The build pins the three full revisions and carries the existing Pimoroni palette mapping in `deploy/trmnl-pi/spectra-palette.patch`. The normal client executes `/usr/local/bin/show_img.bin`.
+
+To reproduce the writer on the Pi, put `deploy/trmnl-pi/build-show-img.sh` and the patch in the same directory and run `bash build-show-img.sh`. The script prints the path to the binary. Pause the client, retain a copy of the working binary, and test the candidate with the current indexed PNG and the installed panel configuration before installing it. Restart the service and verify a fresh BYOS poll and hardware write.
+
 The installed `bb_epaper` source labels `EP73_SPECTRA_800x480` as:
 
 ```text

@@ -10,6 +10,9 @@ Live hosts are allowed to run the system, but they are not allowed to become the
 |---|---|---|
 | `/home/dave/larapaper/docker-compose.yml` | `deploy/larapaper/docker-compose.yml` | `docs/DEPLOYMENT.md` |
 | `/home/dave/bin/larapaper-upgrade-and-patch.sh` | `deploy/khpi5/larapaper-upgrade-and-patch.sh` | `docs/COLOUR_SIDECAR_PATH.md` |
+| `/home/dave/larapaper/patches/{40-colour-sidecar.sh,colour-sidecar.patch}` | `deploy/larapaper/patches/` | `docs/DEPLOYMENT.md` |
+| `/home/dave/restore_color_model.py` | `scripts/restore_color_model.py` | Post-upgrade and daily Spectra 6 model guard |
+| `/usr/local/bin/show_img.bin` on `trmnl-pi` | `deploy/trmnl-pi/build-show-img.sh`, `deploy/trmnl-pi/spectra-palette.patch` | `docs/HARDWARE.md` |
 | `/home/dave/larapaper/nginx/*` | `deploy/larapaper/nginx/` | `docs/DEPLOYMENT.md` |
 | `/home/dave/bin/trmnl-mode-bridge.py` | `scripts/trmnl-mode-bridge.py` | `docs/HA_DISPLAY_ORCHESTRATION_PLAN.md`; systemd: `deploy/systemd/trmnl-mode-bridge.service` |
 | `/home/dave/bin/trmnl-set-display-mode` | `scripts/trmnl_set_display_mode.sh` | `docs/TRMNL_ORCHESTRATION_AUDIT_2026-06-26.md` (SSH restart line); `docs/HA_DISPLAY_ORCHESTRATION_PLAN.md` |

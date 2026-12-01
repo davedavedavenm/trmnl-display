@@ -33,7 +33,17 @@ ssh home-assistant "ha core info"
 ssh home-assistant "grep -RIn 'trmnl' /config/packages | head -120"
 ```
 
-## Current Read-Only Baseline
+## LaraPaper and Pi verification on 1 December 2026
+
+The upgrade from `0.49.0` to `0.50.0` applied the timeout-cache database migration and preserved one device, 23 plugins, seven playlists and nine playlist items. All six distinct images referenced by enabled playlist items were readable over HTTP as indexed 800×480 PNGs. The calendar playlist remained active at a two-hour interval.
+
+The Inky Impression model and device both use Spectra palette 10. The model advertises six colours at bit depth 3. The nightly patch preflight covers both preview templates, the sidecar cache checks and the upstream webhook controller. A repeated updater run retained the same running container.
+
+At 22:26 GMT the Pi polled the upgraded server, downloaded the calendar PNG and wrote it to the Spectra panel. Its log recorded 8-bpp input, 4-bpp preparation, a completed refresh and a 7,200-second sleep. The downloaded file matched the server image by SHA-256. The previous writer is saved on the Pi at `/home/dave/Projects/trmnl-build-Z2IDLb/show_img.bin.pre-update`.
+
+The private rollback snapshot is on `khpi5` in `/home/dave/larapaper/backups/pre-0.50.0-20261201T221850Z/`. It contains an integrity-checked online database backup, generated images, deployment configuration and the previous image ID. The previous image is tagged `larapaper-rollback:0.49.0-local`.
+
+## May 2026 baseline
 
 Last read-only baseline and update: `2026-05-19`.
 

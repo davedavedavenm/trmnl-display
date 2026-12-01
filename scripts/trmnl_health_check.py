@@ -76,7 +76,7 @@ def main():
         if not ok:
             all_ok = False
     else:
-        result(False, "NANGO_BASE_URL not set; skipping")
+        print("[SKIP] NANGO_BASE_URL is unset")
 
     # 6. Plugin health via DB
     check("LaraPaper plugins with valid images")
@@ -118,11 +118,9 @@ def main():
     # 8. Pi sleep timers
     check("Pi sleep/wake timers active")
     ok, out = run(["ssh", "trmnl-pi", "systemctl is-active trmnl-display-night-stop.timer trmnl-display-morning-start.timer"])
-    if ok:
-        lines = [l for l in out.strip().splitlines() if l]
-        result(True, ", ".join(lines))
-    else:
-        result(False, out.strip())
+    timers_active = ok and out.splitlines() == ["active", "active"]
+    result(timers_active, ", ".join(out.splitlines()))
+    all_ok &= timers_active
 
     print()
     if all_ok:

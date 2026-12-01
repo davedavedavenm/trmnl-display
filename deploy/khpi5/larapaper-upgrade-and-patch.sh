@@ -1,67 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Upgrade LaraPaper container and reapply custom relative image URL preview patches
-# Designed to run from cron daily on khpi5.
-
 cd /home/dave/larapaper
-docker compose pull
-docker compose up -d
+patch_file="$PWD/patches/colour-sidecar.patch"
+exec 9>"$PWD/.upgrade.lock"
+flock 9
+test -s "$patch_file"
+docker compose pull app
+image=$(docker compose config --images app)
 
-echo "Copying patched PluginWebhookController..."
-docker cp /home/dave/trmnl-display-scripts/PluginWebhookController.patched.php larapaper-app-1:/var/www/html/app/Http/Controllers/Api/PluginWebhookController.php
+# Verify the complete patch against an isolated upstream image before replacing
+# the running service. An upstream source change needs review if this fails.
+docker run --rm -i --network none --entrypoint git "$image" apply --check - < "$patch_file"
+docker compose up -d --wait --wait-timeout 120 --pull never --no-deps app
 
-echo "Re-applying relative preview URLs and sidecar stale/cache patches..."
-docker exec -i larapaper-app-1 php <<'PHP'
-<?php
-$files = [
-    '/var/www/html/resources/views/livewire/device-dashboard.blade.php',
-    '/var/www/html/resources/views/livewire/devices/configure.blade.php'
-];
-foreach ($files as $path) {
-    if (file_exists($path)) {
-        $s = file_get_contents($path);
-        $target = "Storage::disk('public')->url('images/generated/' . \$current_image_uuid . '.' . \$file_extension)";
-        $replace = "'/storage/images/generated/' . \$current_image_uuid . '.' . \$file_extension";
-        if (strpos($s, $target) !== false) {
-            file_put_contents($path, str_replace($target, $replace, $s));
-            echo "Patched $path\n";
-        }
-    }
-}
+if ! docker compose exec -T app git apply --reverse --check - < "$patch_file" 2>/dev/null; then
+    # A host patch can change while Compose still has the same image and mounts.
+    docker compose up -d --force-recreate --wait --wait-timeout 120 --pull never --no-deps app
+fi
 
-$pluginPath = '/var/www/html/app/Models/Plugin.php';
-if (file_exists($pluginPath)) {
-    $s = file_get_contents($pluginPath);
-    if (strpos($s, "str_starts_with(\$this->current_image") === false) {
-        $s = str_replace(
-            "public function isDataStale(): bool\n    {",
-            "public function isDataStale(): bool\n    {\n        if (str_starts_with(\$this->current_image ?? '', 'sidecar_')) {\n            return false;\n        }",
-            $s
-        );
-        $s = str_replace(
-            "public function isDataStale(): bool\r\n    {",
-            "public function isDataStale(): bool\r\n    {\r\n        if (str_starts_with(\$this->current_image ?? '', 'sidecar_')) {\r\n            return false;\r\n        }",
-            $s
-        );
-        file_put_contents($pluginPath, $s);
-        echo "Patched $pluginPath\n";
-    }
-}
-
-$imgSvcPath = '/var/www/html/app/Services/ImageGenerationService.php';
-if (file_exists($imgSvcPath)) {
-    $s = file_get_contents($imgSvcPath);
-    if (strpos($s, "str_starts_with(\$plugin->current_image ?? '', 'sidecar_')") === false) {
-        $target = "if (! \$plugin?->id) {\n            return;\n        }";
-        $replace = "if (! \$plugin?->id) {\n            return;\n        }\n        if (str_starts_with(\$plugin->current_image ?? '', 'sidecar_')) {\n            return;\n        }";
-        $s = str_replace($target, $replace, $s);
-        file_put_contents($imgSvcPath, $s);
-        echo "Patched $imgSvcPath\n";
-    }
-}
-PHP
-
-docker exec -i larapaper-app-1 php -r "opcache_reset();"
-docker exec -i larapaper-app-1 php artisan view:clear
-echo "LaraPaper upgrade and patch completed successfully."
+docker compose exec -T app git apply --reverse --check - < "$patch_file"
+sudo -n python3 /home/dave/restore_color_model.py
+echo "LaraPaper is healthy and the colour sidecar and preview patches are present."
