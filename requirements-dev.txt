@@ -1,0 +1,2 @@
+# Offline certificate-fixture tests for scripts/trmnl_transport.py
+cryptography

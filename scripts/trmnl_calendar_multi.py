@@ -10,6 +10,7 @@ import icalendar
 import pytz
 import recurring_ical_events
 import requests
+from trmnl_transport import larapaper_session
 
 load_dotenv()
 
@@ -397,7 +398,7 @@ def main() -> None:
         }
     }
 
-    response = requests.post(TRMNL_WEBHOOK_URL, json=payload, timeout=20)
+    response = larapaper_session().post(TRMNL_WEBHOOK_URL, json=payload, timeout=20)
     if DEBUG or response.status_code != 200:
         print(f"Status: {response.status_code}")
         print(response.text)

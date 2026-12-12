@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import requests
+from trmnl_transport import larapaper_session
 
 load_dotenv()
 load_dotenv(os.getenv("TRMNL_HA_DASHBOARD_ENV", "/home/dave/.env.trmnl-ha-dashboard"))
@@ -388,7 +389,7 @@ def main() -> None:
 
     write_sidecar_payload(payload)
 
-    resp = requests.post(TRMNL_WEBHOOK_URL, json=payload, timeout=20)
+    resp = larapaper_session().post(TRMNL_WEBHOOK_URL, json=payload, timeout=20)
     if resp.status_code != 200:
         raise RuntimeError(f"Webhook failed: {resp.status_code} {resp.text}")
     print(f"OK - dashboard pushed at {payload['merge_variables']['updated_at']}")

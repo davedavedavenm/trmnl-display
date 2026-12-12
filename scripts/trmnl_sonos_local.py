@@ -6,6 +6,7 @@ import base64
 import subprocess
 import sys
 import requests
+from trmnl_transport import larapaper_session
 from io import BytesIO
 from PIL import Image, ImageEnhance, ImageOps
 from dotenv import load_dotenv
@@ -250,7 +251,7 @@ def main():
         }
     }
     
-    response = requests.post(WEBHOOK_URL, json=payload, timeout=20)
+    response = larapaper_session().post(WEBHOOK_URL, json=payload, timeout=20)
     if response.status_code != 200:
         raise RuntimeError(f"Webhook failed: {response.status_code} {response.text}")
 
